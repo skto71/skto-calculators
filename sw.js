@@ -23,7 +23,7 @@ const modCache = id => MODULE_CACHE_PREFIX + id;
 
 /* Модули, которые нужно сохранить для офлайна сразу при установке.
    Список файлов каждого модуля лежит в modules/<id>/files.json. */
-const MODULE_IDS = ['age-groups', 'ranks'];
+const MODULE_IDS = ['age-groups', 'ranks', 'allround'];
 
 const SHELL_FILES = ['index.html', 'manifest.webmanifest', 'version.json'];
 const STATIC_FILES = [
@@ -31,7 +31,7 @@ const STATIC_FILES = [
   'icons/apple-touch-icon.png', 'icons/favicon.png'
 ];
 
-/* Ревизия иконок: 2 (смена этого файла заставляет браузер переустановить SW и заново скачать иконки). */
+/* Ревизия: 3 (многоборье 1.1.0) (смена этого файла заставляет браузер переустановить SW и заново скачать иконки). */
 const NET_TIMEOUT = 4000; // мс: при плохой связи показываем сохранённую копию
 
 const SCOPE = self.registration.scope;               // всегда оканчивается на «/»
