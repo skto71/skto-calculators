@@ -46,21 +46,21 @@ tr.cur td small{color:#fff}small{color:var(--dim);display:block;font-weight:400}
   <div class="row">
     <div><label for="ssn">Спортивный сезон</label><select id="ssn"></select></div>
   </div>
-  <div id="err" class="err"></div>
+  <label for="eventDate">Дата начала соревнований (для проверки допуска, необязательно)</label><input id="eventDate" type="date"><div id="err" class="err"></div>
 </div>
 
 <div id="out"></div>
 
 <div class="card note">
 <b>Как считается.</b> Спортивный сезон: 1 июля – 30 июня. Возраст определяется по сезону, а не по дню рождения: берётся число полных лет на 30 июня (конец сезона). Поэтому группа меняется 1 июля, в начале сезона, в котором спортсмен «достигает» нижней границы возраста группы. Родившиеся 1 июля и позже относятся к «сезону рождения» этого года, родившиеся по 30 июня включительно – к предыдущему.<br><br>
-<b>Допуск.</b> Это основная возрастная группа. Фактический допуск (в том числе в старшие группы) определяется положением конкретных соревнований и условиями Правил.<br><br>
-<b>Источник.</b> Правила вида спорта «конькобежный спорт», утв. приказом Минспорта России от 24.09.2019 № 768 (с изменениями), возрастные группы 9–11, 12–13, 14–15, 16–17, 18–19 лет и старше; п. 5.5 – возраст «в сезон проведения соревнований (с 1 июля по 30 июня)». Редакцию на дату использования сверяйте на сайте Минспорта России и Союза конькобежцев России.
+<b>Допуск.</b> Это основная возрастная группа. Спортсмену должно исполниться 9 лет строго до дня начала соревнований. Фактический допуск (в том числе в старшие группы) определяется положением конкретных соревнований. Возраст 18–28 лет применяется отдельно только к всероссийским студенческим соревнованиям из ЕКП.<br><br>
+<b>Источник.</b> Правила вида спорта «конькобежный спорт», утв. приказом Минспорта России от 24.11.2026 № 1076, п. 4.1 (сверено 23.12.2026), возрастные группы 9–11, 12–13, 14–15, 16–17, 18–19, 20 лет и старше. Редакцию на дату использования сверяйте на сайте Минспорта России и Союза конькобежцев России.
 </div>
 
 <script>
 // ===== Правила расчёта =====
 var GROUPS=[
- {k:"Детский возраст",min:9,max:11,m:"Мальчики",f:"Девочки"},
+ {k:"Детский возраст",min:9,max:11,m:"Юноши (9–11 лет)",f:"Девушки (9–11 лет)"},
  {k:"Младший возраст",min:12,max:13,m:"Юноши младшего возраста",f:"Девушки младшего возраста"},
  {k:"Средний возраст",min:14,max:15,m:"Юноши среднего возраста",f:"Девушки среднего возраста"},
  {k:"Старший возраст",min:16,max:17,m:"Юноши старшего возраста",f:"Девушки старшего возраста"},
@@ -85,6 +85,9 @@ function parseDob(s){
  if(t.getFullYear()!==y||t.getMonth()!==mo-1||t.getDate()!==d)return null;
  return {d:d,mo:mo,y:y};
 }
+function ninthISO(dob){return String(dob.y+9)+'-'+String(dob.mo).padStart(2,'0')+'-'+String(dob.d).padStart(2,'0')}
+function ageEligible(dob,at){return localYMD(at)>ninthISO(dob)}
+function firstEligible(dob){var d=new Date(dob.y+9,dob.mo-1,dob.d);if(localYMD(d)===ninthISO(dob))d.setDate(d.getDate()+1);return d}
 function calc(dob,S){
  var bs=birthSeason(dob.d,dob.mo,dob.y),age=ageInSeason(bs,S),gi=groupIndex(age);
  var next=null;
@@ -104,17 +107,20 @@ function init(){
  var cur=currentSeason(new Date()),sel=$("ssn"),h="";
  for(var s=2010;s<=2050;s++)h+='<option value="'+s+'"'+(s===cur?" selected":"")+'>'+seasonLabel(s)+(s===cur?" (текущий)":"")+'</option>';
  sel.innerHTML=h;
+ var now=new Date();$("eventDate").value=localYMD(now);
+ $("eventDate").addEventListener("change",function(){if(this.value){var p=this.value.split("-").map(Number),s=currentSeason(new Date(p[0],p[1]-1,p[2]));if(s>=2010&&s<=2050)sel.value=s;}render()});
  $("m").className=sex==="m"?"on":"";$("f").className=sex==="f"?"on":"";
  $("dob").addEventListener("input",function(e){
   var v=this.value.replace(/\D/g,"").slice(0,8),o=v;
   if(v.length>4)o=v.slice(0,2)+"."+v.slice(2,4)+"."+v.slice(4);else if(v.length>2)o=v.slice(0,2)+"."+v.slice(2);
   this.value=o;render();
  });
- sel.addEventListener("change",render);
+ sel.addEventListener("change",function(){var d=$("eventDate").value;if(d&&currentSeason(new Date(d+"T00:00:00"))!==+sel.value)$("eventDate").value="";render()});
  $("m").onclick=function(){sex="m";$("m").className="on";$("f").className="";saveSet();render()};
  $("f").onclick=function(){sex="f";$("f").className="on";$("m").className="";saveSet();render()};
  render();
 }
+function localYMD(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
 function render(){
  var out=$("out"),err=$("err"),v=$("dob").value;err.textContent="";out.innerHTML="";
  if(v.length<10)return;
@@ -122,14 +128,17 @@ function render(){
  if(!dob||dob.y<1950){err.textContent="Проверьте дату: формат ДД.ММ.ГГГГ";return}
  if(new Date(dob.y,dob.mo-1,dob.d)>new Date()){err.textContent="Дата рождения в будущем";return}
  var S=+$("ssn").value,r=calc(dob,S);
- var gname,gtitle,h="";
+ var gname,gtitle,h="",at=$("eventDate").value?new Date($("eventDate").value+"T00:00:00"):null;
  if(r.age<0){err.textContent="В выбранном сезоне спортсмен ещё не родился";return}
  if(r.gi===-1){gtitle="Вне возрастных групп";gname="Младше 9 лет (возраст в сезоне: "+r.age+")"}
+ else if(r.gi===0&&at&&!ageEligible(dob,at)){gtitle="Вне возрастных групп";gname="До 9 лет к началу соревнований · сезонная группа 9–11"}
  else{gtitle=GROUPS[r.gi].k;gname=GROUPS[r.gi][sex]}
  h+='<div class="card res"><label>Сезон '+seasonLabel(S)+'</label><div class="big red">'+gtitle+'</div>'
   +'<div style="font-size:16px;font-weight:600">'+gname+'</div>'
   +'<div class="kv" style="margin-top:8px"><span>Возраст в сезоне</span><span>'+r.age+' '+(r.age>=0?plural(r.age):"")+'</span></div>'
   +'<div class="kv"><span>Сезон</span><span>'+seasonStart(S)+' – 30 июня '+(S+1)+'</span></div>';
+ if(r.gi===0&&r.age===9){var earliest=firstEligible(dob);h+='<p class="err">'+(!at?"Дата начала не указана: ":ageEligible(dob,at)?"Минимальный возраст соблюдён. ":"К официальному старту пока не допускается. ")+'Первый допустимый день: '+earliest.toLocaleDateString("ru-RU")+'.</p>';}
+ if(r.age>=18&&r.age<=28)h+='<p class="note">Для всероссийских студенческих соревнований из ЕКП: отдельная группа 18–28 лет.</p>';
  if(r.next!==null){
   h+='<div class="kv"><span>Следующая группа</span><span>'+GROUPS[r.next].k+'<br><small style="display:inline">'+GROUPS[r.next][sex]+'</small></span></div>'
    +'<div class="kv"><span>Переход</span><span class="red">'+seasonStart(r.nextSeason)+'<br><small style="display:inline">сезон '+seasonLabel(r.nextSeason)+'</small></span></div>';
