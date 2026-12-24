@@ -1,0 +1,12 @@
+{
+  "files": [
+    "index.html",
+    "engine.mjs",
+    "allround.mjs",
+    "vendor/pdf.min.mjs",
+    "vendor/pdf.worker.min.mjs",
+    "vendor/PDFJS-LICENSE.txt",
+    "vendor/fflate.mjs",
+    "vendor/FFLATE-LICENSE.txt"
+  ]
+}
