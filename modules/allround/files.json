@@ -7,6 +7,8 @@
     "vendor/pdf.worker.min.mjs",
     "vendor/PDFJS-LICENSE.txt",
     "vendor/fflate.mjs",
-    "vendor/FFLATE-LICENSE.txt"
+    "vendor/FFLATE-LICENSE.txt",
+    "judge.mjs",
+    "judge-docx.mjs"
   ]
 }
