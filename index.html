@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#000000">
 <meta name="color-scheme" content="dark">
 <!-- Версия оболочки. Меняется вместе с "app" в version.json (см. README). -->
-<meta name="skto-app-version" content="1.1.2">
+<meta name="skto-app-version" content="1.1.3">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icons/favicon.png?v=2">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=2">
@@ -85,7 +85,8 @@ code{background:#000;border:1px solid var(--line);border-radius:.3rem;padding:0 
     <nav class="tools" aria-label="Инструменты">
       <a class="tool" href="#age-groups"><b>Возрастные группы</b><span>Определение возрастной группы и сезона перехода по дате рождения спортсмена</span></a>
       <a class="tool" href="#ranks"><b>Разрядный калькулятор</b><span>Нормативы, выполненный разряд, расчёт результата и времени по кругам</span></a>
-          <a class="tool" href="#allround"><b>Протоколы: очки и графики</b><span>PDF и Word, многоборье, графики кругов и сравнение спортсменов</span></a>
+          <a class="tool" href="#allround"><b>Многоборье из протоколов</b><span>Очки, места и судейская ведомость из PDF и Word</span></a>
+      <a class="tool" href="#graphs"><b>Сравнить графики</b><span>Загрузить протокол PDF или Word и сравнить время кругов спортсменов</span></a>
     </nav>
     <div class="box" id="install" hidden></div>
     <div class="foot"><a href="#about">О приложении · версии</a></div>
@@ -244,7 +245,7 @@ code{background:#000;border:1px solid var(--line);border-radius:.3rem;padding:0 
   function applyModule(m, ver) {
     swRequest({ type: 'refresh-module', id: m.id }).then(function () { settings.cached[m.id] = ver; saveSettings(); }).catch(function () {}).then(function () {
       loaded[m.id] = ver;
-      if (frames[m.id]) frames[m.id].src = m.path + '?v=' + encodeURIComponent(ver);
+      if (frames[m.id]) frames[m.id].src = moduleURL(m, ver);
       computePending(); renderUpdates(); renderAbout();
       toast('«' + m.title + '» обновлён');
     });
@@ -270,29 +271,54 @@ code{background:#000;border:1px solid var(--line);border-radius:.3rem;padding:0 
     if (v === 'about') renderAbout();
     if (v === 'menu') $('menu').scrollTop = 0;
   }
+  /* Очки и графики — два входа в ОДИН экземпляр модуля:
+     один импорт, состояние не пропадает при переключении и не дублирует кэш. */
+  function protocolView() { return location.hash === '#graphs' ? 'graphs' : 'scores'; }
+  function moduleURL(m, ver) {
+    var params = [];
+    if (ver) params.push('v=' + encodeURIComponent(ver));
+    if (m.id === 'allround') params.push('view=' + protocolView());
+    return m.path + (params.length ? '?' + params.join('&') : '');
+  }
+  function syncProtocolView() {
+    var f = frames.allround;
+    if (!f || !f.contentWindow) return;
+    f.contentWindow.postMessage({type:'skto-protocol-view', view:protocolView()}, location.origin);
+  }
   function ensureFrame(m) {
     if (frames[m.id]) return frames[m.id];
     var v = remote && remote[m.key];
     var f = document.createElement('iframe');
     f.title = m.title; f.setAttribute('data-mod', m.id);
-    f.src = m.path + (v ? '?v=' + encodeURIComponent(v) : '');
+    f.src = moduleURL(m, v);
+    if (m.id === 'allround') f.addEventListener('load', syncProtocolView);
     loaded[m.id] = v || null;
     $('modhost').appendChild(f); frames[m.id] = f;
     return f;
   }
   function openModule(m) {
     showView('mod');
-    ensureFrame(m);
+    var f=ensureFrame(m);
     MODULES.forEach(function (x) { if (frames[x.id]) frames[x.id].hidden = x.id !== m.id; });
-    $('barTitle').textContent = m.title;
+    var title = m.id === 'allround' ? (protocolView()==='graphs'?'Сравнить графики':'Многоборье из протоколов') : m.title;
+    $('barTitle').textContent = title;
+    f.title = title;
+    if (m.id === 'allround') syncProtocolView();
   }
   function route() {
     var h = (location.hash || '').replace(/^#/, '');
-    var m = byId(h);
+    var m = byId(h==='graphs'?'allround':h);
     if (m) openModule(m);
     else if (h === 'about') { showView('about'); $('barTitle').textContent = 'О приложении'; }
     else showView('menu');
   }
+  // Accept requests from our own protocol iframe only (same origin + exact source).
+  window.addEventListener('message', function(e){
+    if (e.origin !== location.origin || e.source !== frames.allround?.contentWindow || e.data?.type !== 'skto-protocol-switch') return;
+    if (location.hash !== '#graphs' && location.hash !== '#allround') return;
+    if (e.data.view === 'graphs') location.hash='#graphs';
+    else if (e.data.view === 'scores') location.hash='#allround';
+  });
   window.addEventListener('hashchange', route);
 
   /* ===== О приложении ===== */
