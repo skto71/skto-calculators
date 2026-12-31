@@ -1,3 +1,4 @@
+import {renderLaps} from './lap-ui.mjs';
 import {clean,group,sex,distance,stageKey,athleteKey,analyze,parsePages,parseExchange,linesFromItems,parseScale,DEFAULT_CUP,DEFAULT_MASS_CUP,DEFAULT_BONUS_CUP} from './engine.mjs';
 import {judgeReport,JUDGE_PRESETS} from './judge.mjs';
 import {createJudgeDocx} from './judge-docx.mjs';
@@ -38,7 +39,7 @@ function refresh(rebuild=true){
  $('reviewState').textContent=stages.length+' разделов, '+stages.reduce((n,s)=>n+s.rows.length,0)+' строк. '+(unread?'Строки, похожие на результат, но не распознанные: '+unread+'. ':'')+'Разверните нужный раздел для правок.';
  if(rebuild){$('stages').replaceChildren();stages.forEach((s,i)=>$('stages').append(stageUI(s,i)))}
  let old=$('through').value,days=[...new Set(stages.map(s=>s.day).filter(Boolean))].sort(dayCmp);$('through').replaceChildren(opt('all','Все загруженные дни'));days.forEach(d=>$('through').append(opt(d,'По '+d+' включительно')));if(days.includes(old)||old==='all')$('through').value=old;
- renderResults()
+ renderLaps(stages);renderResults()
 }
 function renderResults(){
  lastReport=null;$('judgeExport').hidden=true;
@@ -131,7 +132,22 @@ $('cupScale').oninput=$('massScale').oninput=$('bonusScale').oninput=()=>{if($('
 $('confirmed').onchange=renderResults;for(let id of ['method','through','mass','bonus'])$(id).onchange=()=>{if($('judgeMode').checked)dirty();renderResults()};$('search').oninput=renderResults;
 $('addBlank').onclick=()=>{addStage({sex:'',group:'',day:'1',distance:'500',start:'',rows:[{name:'',time:'',points:'',bib:''}]});dirty();refresh()};
 $('pasteBtn').onclick=()=>{let rows=$('paste').value.split(/\r?\n/).filter(s=>s.trim()),map=new Map(),bad=0;for(let l of rows){let a=l.split(';').map(clean);if(a.length<7||!a[0]){bad++;continue}let st={sex:sex(a[1]),group:group(a[2]),day:a[3]||'1',distance:distance(a[4]),start:a[8]||'',source:'Ручной ввод',rows:[]},k=stageKey(st);if(!map.has(k))map.set(k,st);map.get(k).rows.push({name:a[0],time:a[5],points:a[6],bib:a[7]||'',place:a[9]||''})}map.forEach(addStage);$('loadStatus').textContent=bad?'Пропущено строк с недостающими колонками: '+bad:'Строки добавлены';dirty();refresh()};
-$('demo').onclick=()=>{if(stages.length&&!confirm('Заменить текущие данные учебным примером?'))return;stages=[];selected.clear();unread=0;for(let [s,g,names] of [['Ж','14–15',['Иванова Анна','Смирнова Мария']],['М','14–15',['Петров Иван','Сидоров Олег']],['Ж','16–17',['Орлова Вера','Волкова Ева']]])for(let [day,d,t,p] of [['1','500','43.25','100'],['2','1000','90.00','80']])addStage({sex:s,group:g,day,distance:d,start:'',source:'Учебный пример',rows:names.map((name,i)=>({name,bib:String(i+1),place:String(day==='1'?i+1:2-i),time:i?(d==='500'?'44.80':'89.00'):t,points:i?(day==='1'?'80':'100'):p}))});dirty();refresh()};
+$('demo').onclick=()=>{
+ if(stages.length&&!confirm('Заменить текущие данные учебным примером?'))return;
+ stages=[];selected.clear();unread=0;
+ for(let [s,g,names] of [['Ж','14–15',['Иванова Анна','Смирнова Мария']],['М','14–15',['Петров Иван','Сидоров Олег']],['Ж','16–17',['Орлова Вера','Волкова Ева']]])for(let [day,d,t,p] of [['1','500','43.25','100'],['2','1000','90.00','80']]){
+   const lapStage={distance:d,distanceMeters:Number(d),day,competition:'Учебный пример · вымышленные времена',training:true,trackLengthMeters:400,sex:s==='Ж'?'F':'M',group:g,start:''};
+   const rows=names.map((name,i)=>{
+     let row={name,bib:String(i+1),place:String(day==='1'?i+1:2-i),time:i?(d==='500'?'44.80':'89.00'):t,points:i?(day==='1'?'80':'100'):p};
+     if(d==='1000'){
+       const times=i?[2100,3300,3500]:[2000,3500,3500];let total=0;
+       row.lap={name,number:i+1,resultCentiseconds:i?8900:9000,resultText:row.time,status:null,plan:{runup:true,laps:2},trackLengthMeters:400,graphIncomplete:false,manualCorrection:false,splits:times.map((time,j)=>({label:['Разгон','Круг 1','Круг 2 · финиш'][j],distanceMeters:200+400*j,lapCentiseconds:time,totalCentiseconds:total+=time}))};
+     }return row
+   });addStage({sex:s,group:g,day,distance:d,start:'',source:'Учебный пример',lapStage,rows})
+ }
+ $('loadStatus').textContent='Учебный пример: вымышленные спортсмены и времена.';
+ dirty();refresh()
+};
 $('clear').onclick=()=>{if(!confirm('Стереть текущие импортированные результаты?'))return;stages=[];selected.clear();unread=0;dirty();refresh();$('loadStatus').textContent='Данные очищены.'};
 let pdfModule;
 const MAX_EMBED=20*1024*1024;
