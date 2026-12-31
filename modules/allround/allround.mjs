@@ -1,10 +1,33 @@
 import {renderLaps} from './lap-ui.mjs';
-import {clean,group,sex,distance,stageKey,athleteKey,analyze,parsePages,parseExchange,linesFromItems,parseScale,DEFAULT_CUP,DEFAULT_MASS_CUP,DEFAULT_BONUS_CUP} from './engine.mjs';
+import {clean,group,sex,distance,stageKey,athleteKey,analyze,parseScale,DEFAULT_CUP,DEFAULT_MASS_CUP,DEFAULT_BONUS_CUP} from './engine.mjs';
 import {judgeReport,JUDGE_PRESETS} from './judge.mjs';
 import {createJudgeDocx} from './judge-docx.mjs';
-import {unzipSync,strFromU8} from './vendor/fflate.mjs';
+import {readProtocol} from './protocol-loader.mjs';
 const $=id=>document.getElementById(id),el=(tag,txt,cls)=>{let n=document.createElement(tag);if(txt!=null)n.textContent=txt;if(cls)n.className=cls;return n};
 let stages=[],selected=new Set(),busy=false,unread=0,lastReport=null;
+let view='scores';
+function setView(next){
+ view=next==='graphs'?'graphs':'scores';document.body.dataset.view=view;
+ const graph=view==='graphs';
+ $('viewTitle').textContent=graph?'Сравнить графики':'Многоборье из протоколов';
+ $('viewDescription').textContent=graph?'Сравнение времени кругов и отсечек · без отправки данных':'Сумма очков, место в группе и судейская ведомость · данные остаются на устройстве';
+ $('uploadTitle').textContent=graph?'Загрузить протокол':'1. Загрузить результаты';
+ $('switchView').textContent=graph?'Перейти к расчёту очков':'Сравнить графики';
+ document.title='СКТО | '+$('viewTitle').textContent;
+}
+function initialView(){if(location.hash==='#graphs')return 'graphs';if(location.hash==='#scores')return 'scores';return new URLSearchParams(location.search).get('view')==='graphs'?'graphs':'scores'}
+setView(initialView());
+$('switchView').onclick=()=>{
+ const next=view==='graphs'?'scores':'graphs';
+ if(window.parent!==window)window.parent.postMessage({type:'skto-protocol-switch',view:next},location.origin);
+ else {location.hash=next==='graphs'?'graphs':'scores';setView(next);window.scrollTo(0,0)}
+};
+window.addEventListener('message',e=>{
+ if(e.origin!==location.origin||e.source!==window.parent||e.data?.type!=='skto-protocol-view'||!['graphs','scores'].includes(e.data.view))return;
+ const prev=view;setView(e.data.view);if(prev!==view)window.scrollTo(0,0);
+});
+window.addEventListener('hashchange',()=>{if(window.parent===window)setView(location.hash==='#graphs'?'graphs':'scores')});
+
 const dayCmp=(a,b)=>a.localeCompare(b,'ru',{numeric:true});
 const distLabel=d=>d==='mass'?'Масс-старт':d==='allround-bonus'?'Бонус многоборья':d.startsWith('module-')?d.slice(7)+' м — модуль':d?d+' м':'—';
 const format=n=>n==null?'—':(n/1000).toFixed(3).replace(/\.000$/,'').replace('.',',');
@@ -149,77 +172,21 @@ $('demo').onclick=()=>{
  dirty();refresh()
 };
 $('clear').onclick=()=>{if(!confirm('Стереть текущие импортированные результаты?'))return;stages=[];selected.clear();unread=0;dirty();refresh();$('loadStatus').textContent='Данные очищены.'};
-let pdfModule;
-const MAX_EMBED=20*1024*1024;
-function notice(r,t){r.notice=[r.notice,t].filter(Boolean).join(' ');return r}
-async function sha256(bytes){
- if(!globalThis.crypto?.subtle)throw Error('Проверка контрольной суммы недоступна');
- let d=await crypto.subtle.digest('SHA-256',bytes);return [...new Uint8Array(d)].map(n=>n.toString(16).padStart(2,'0')).join('')
-}
-function packetJSON(bytes){
- if(!(bytes instanceof Uint8Array)||!bytes.length||bytes.length>MAX_EMBED)throw Error('Неверный размер встроенных данных');
- return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
-}
-async function checkedPacket(packet,kind,raw,source){
- if(!packet||packet.format!=='SKTO-Protocol-Exchange'||packet.version!==1)throw Error('Неподдерживаемая версия обмена СКТО');
- let b=packet.binding;if(!b||b.kind!==kind||!(/^[a-f0-9]{64}$/.test(b.sha256)))throw Error('Нет контрольной суммы экспорта');
- let data=raw;
- if(kind==='pdf-prefix-sha256'){
-   if(!Number.isSafeInteger(b.bytes)||b.bytes<1||b.bytes>=raw.byteLength||b.finalBytes!==raw.byteLength)throw Error('PDF изменён после экспорта');
-   data=raw.subarray(0,b.bytes)
- }
- if(await sha256(data)!==b.sha256)throw Error('Документ изменён после экспорта');
- let r=parseExchange(packet,source);return notice(r,'СКТО: проверены встроенные данные исходного экспорта (не цифровая подпись); сверяйте результаты с видимым документом.'+(r.training?' Учебный протокол.':''))
-}
-function xmlPacket(bytes){
- let doc=new DOMParser().parseFromString(strFromU8(bytes),'application/xml'),root=doc.documentElement;
- if(doc.querySelector('parsererror')||root.localName!=='exchange'||root.namespaceURI!=='urn:skto:protocol-exchange:1'||root.getAttribute('encoding')!=='base64')throw Error('Повреждён блок обмена Word');
- let b64=String(root.textContent||'').replace(/\s/g,'');if(b64.length>MAX_EMBED*1.4)throw Error('Слишком большой блок обмена Word');
- let ascii=atob(b64),arr=new Uint8Array(ascii.length);for(let i=0;i<ascii.length;i++)arr[i]=ascii.charCodeAt(i);return packetJSON(arr);
-}
-async function readPDF(file){
-
- if(!pdfModule){pdfModule=await import('./vendor/pdf.min.mjs');pdfModule.GlobalWorkerOptions.workerSrc=new URL('./vendor/pdf.worker.min.mjs',import.meta.url).href}
- let bytes=new Uint8Array(await file.arrayBuffer());let input=bytes.slice(),pdf=await pdfModule.getDocument({data:input,disableFontFace:true,isEvalSupported:false,useSystemFonts:false,disableAutoFetch:true,disableStream:true,disableRange:true}).promise;
- try{
-   let warn='';
-   if(!$('visibleOnly')?.checked){
-     try{let a=await pdf.getAttachments(),entry=a&&Object.entries(a).find(([k,v])=>k==='SKTO-Protocol-Exchange.json'||v?.filename==='SKTO-Protocol-Exchange.json');
-       if(entry){try{return await checkedPacket(packetJSON(entry[1].content),'pdf-prefix-sha256',bytes,file.name)}catch(e){warn='Встроенные данные не использованы: '+String(e.message||e)+'. Прочитан видимый текст.'}}
-     }catch(e){warn='Встроенный блок PDF не прочитан; использован видимый текст.'}
-   }
-   let pages=[],texts=0;for(let i=1;i<=pdf.numPages;i++){let p=await pdf.getPage(i),t=await p.getTextContent();texts+=t.items.length;pages.push(linesFromItems(t.items));$('loadStatus').textContent=file.name+' · страница '+i+'/'+pdf.numPages;p.cleanup()}
-   if(!texts)throw Error('Нет текстового слоя. Нужен PDF с распознанным текстом или Word.'+(warn?' '+warn:''));
-   let result=parsePages(pages,file.name);return notice(result,warn);
- }finally{await pdf.destroy()}
-}
-function readDocxXml(xml){if(!xml)throw Error('Нет таблиц или текста DOCX: проверьте формат документа.');
- let doc=new DOMParser().parseFromString(strFromU8(xml),'application/xml');if(doc.querySelector('parsererror'))throw Error('Повреждён документ Word.');
- let W='http://schemas.openxmlformats.org/wordprocessingml/2006/main',body=doc.getElementsByTagNameNS(W,'body')[0],txt=n=>clean([...n.getElementsByTagNameNS(W,'t')].map(t=>t.textContent).join(' ')),lines=[];
- for(let n of body.children){if(n.localName==='p'){let t=txt(n);if(t)lines.push({text:t,parts:[{t,x:0,end:t.length*6}]});continue}if(n.localName==='tbl'){for(let tr of [...n.children].filter(x=>x.localName==='tr')){let cells=[...tr.children].filter(x=>x.localName==='tc').map(txt),parts=cells.map((t,i)=>({t,x:i*120,end:i*120+t.length*6})).filter(p=>p.t);lines.push({text:clean(cells.join(' ')),parts})}}}
- return [lines];
-}
-
-async function readDOCX(file){
- let bytes=new Uint8Array(await file.arrayBuffer()),zip=unzipSync(bytes,{filter:f=>f.name==='word/document.xml'||f.name==='customXml/itemSKTO.xml'}),xml=zip['word/document.xml'];
- if(!xml)throw Error('Нет таблиц или текста DOCX: проверьте формат документа.');
- let embedded=zip['customXml/itemSKTO.xml'],warn='';
- if(embedded&&!$('visibleOnly')?.checked){try{return await checkedPacket(xmlPacket(embedded),'docx-document-xml-sha256',xml,file.name)}catch(e){warn='Встроенные данные не использованы: '+String(e.message||e)+'. Прочитан видимый текст.'}}
- return notice(parsePages(readDocxXml(xml),file.name),warn)
-}
 // Opt-out stays adjacent to the file picker, without changing the existing HTML shell.
-{let lab=el('label',null,'row'),ck=el('input');ck.type='checkbox';ck.id='visibleOnly';lab.append(ck,el('span','Прочитать только видимый текст (например, если файл редактировали после экспорта)'));$('files').closest('label').after(lab)}
+{let lab=el('label',null,'row score-only'),ck=el('input');ck.type='checkbox';ck.id='visibleOnly';lab.append(ck,el('span','Прочитать только видимый текст (например, если файл редактировали после экспорта)'));$('files').closest('label').after(lab)}
 $('files').accept='.pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 $('files').onchange=async e=>{
  if(busy)return;let files=[...e.target.files];e.target.value='';if(!files.length)return;
  busy=true;$('files').disabled=true;let messages=[];
  try{for(let file of files){try{
-   if(file.size>80*1024*1024)throw Error('Файл больше 80 МБ. Разделите документ.');
-   let r=/\.docx$/i.test(file.name)?await readDOCX(file):/\.pdf$/i.test(file.name)?await readPDF(file):(()=>{throw Error('Поддерживаются только PDF и DOCX (не старый .doc).')})();
+   let r=await readProtocol(file,{visibleOnly:view==='scores'&&$('visibleOnly').checked,onProgress:t=>$('loadStatus').textContent=t});
    if(!r.stages.length)throw Error(r.summaryOnlyUnsupported?'Это итоговая ведомость многоборья; отдельные времена и даты не удалось однозначно извлечь. Выгрузите итоговый сборник или отдельные протоколы результатов.':('Не найдены таблицы результатов по дистанциям. Вставьте строки вручную или выгрузите полные протоколы.'+(r.notice?' '+r.notice:'')));
    r.stages.forEach(addStage);unread+=r.unread;if(r.timeOnly&&!$('judgeMode').checked&&['award','cup'].includes($('method').value))$('method').value='custom';
    let notes=[r.notice,r.timeOnly?'Итоговая таблица: импорт только времени отдельных дистанций; места и очки по дистанциям не указаны.':r.summarySkipped?'Готовые сводные суммы не прибавлялись к результатам дистанций.':'',r.enriched?'Для произвольного зачёта использованы совпадающие более точные времена из итоговой таблицы.':'',r.ignored?'Неподдерживаемые командные/итоговые специальные расчёты исключены.':'',r.stages.length===1?'Загружен один этап; для полного многоборья загрузите остальные этапы.':''].filter(Boolean).join(' ');
-   messages.push(file.name+': '+r.stages.reduce((n,s)=>n+s.rows.length,0)+' строк.'+(notes?' '+notes:''));
+   if(view==='graphs'){
+     let usable=r.stages.reduce((n,s)=>n+s.rows.filter(x=>x.lap?.splits).length,0);
+     messages.push(file.name+': '+usable+' записей с измеренными отсечками.'+(r.notice?' '+r.notice:'')+(usable?'':' Графики в файле отсутствуют; итоговые результаты сохранены для расчёта очков.'));
+   }else messages.push(file.name+': '+r.stages.reduce((n,s)=>n+s.rows.length,0)+' строк.'+(notes?' '+notes:''));
  }catch(err){messages.push(file.name+': '+String(err.message||err))}}}
  finally{busy=false;$('files').disabled=false;$('loadStatus').textContent=messages.join(' • ');dirty();refresh()}
 };

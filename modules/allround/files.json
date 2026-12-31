@@ -11,6 +11,7 @@
     "judge.mjs",
     "judge-docx.mjs",
     "lap-data.mjs",
-    "lap-ui.mjs"
+    "lap-ui.mjs",
+    "protocol-loader.mjs"
   ]
 }
