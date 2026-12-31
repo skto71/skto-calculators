@@ -9,6 +9,8 @@
     "vendor/fflate.mjs",
     "vendor/FFLATE-LICENSE.txt",
     "judge.mjs",
-    "judge-docx.mjs"
+    "judge-docx.mjs",
+    "lap-data.mjs",
+    "lap-ui.mjs"
   ]
 }

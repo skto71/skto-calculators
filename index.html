@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#000000">
 <meta name="color-scheme" content="dark">
 <!-- Версия оболочки. Меняется вместе с "app" в version.json (см. README). -->
-<meta name="skto-app-version" content="1.1.1">
+<meta name="skto-app-version" content="1.1.2">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icons/favicon.png?v=2">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=2">
@@ -85,7 +85,7 @@ code{background:#000;border:1px solid var(--line);border-radius:.3rem;padding:0 
     <nav class="tools" aria-label="Инструменты">
       <a class="tool" href="#age-groups"><b>Возрастные группы</b><span>Определение возрастной группы и сезона перехода по дате рождения спортсмена</span></a>
       <a class="tool" href="#ranks"><b>Разрядный калькулятор</b><span>Нормативы, выполненный разряд, расчёт результата и времени по кругам</span></a>
-          <a class="tool" href="#allround"><b>Многоборье из протоколов</b><span>Загрузка PDF и Word, сумма очков и место в своей возрастной группе</span></a>
+          <a class="tool" href="#allround"><b>Протоколы: очки и графики</b><span>PDF и Word, многоборье, графики кругов и сравнение спортсменов</span></a>
     </nav>
     <div class="box" id="install" hidden></div>
     <div class="foot"><a href="#about">О приложении · версии</a></div>
@@ -100,7 +100,7 @@ code{background:#000;border:1px solid var(--line);border-radius:.3rem;padding:0 
         <tr><td>Оболочка (главное меню)</td><td id="vApp">—</td></tr>
         <tr><td>Возрастные группы</td><td id="vAge">—</td></tr>
         <tr><td>Разрядный калькулятор</td><td id="vRanks">—</td></tr>
-        <tr><td>Многоборье из протоколов</td><td id="vAllround">—</td></tr>
+        <tr><td>Протоколы: очки и графики</td><td id="vAllround">—</td></tr>
       </table>
       <p id="aboutStatus"></p>
       <button class="btn red" id="btnCheck" type="button">Проверить обновления</button>
@@ -112,7 +112,7 @@ code{background:#000;border:1px solid var(--line);border-radius:.3rem;padding:0 
       <p><b>Данные.</b> Настройки хранятся только на этом устройстве, в отдельных ключах:
       <code>skto-tools.shell.settings.v1</code>, <code>skto-tools.age-groups.settings.v1</code>, <code>skto-tools.ranks.settings.v1</code>.
       Дата рождения не сохраняется.</p>
-      <p>Приложение «СКТО | Дневник конькобежца» — отдельное: его данные эта программа не читает и не изменяет.</p>
+      <p>Приложение «СКТО | Дневник конькобежца» — отдельное: его сохранённые данные эта программа не читает и не изменяет. Выбранный график можно передать в дневник для подтверждения и сохранения самим пользователем.</p>
       <p>Нормативы и правила расчёта — в самих модулях (раздел «Условия и источник» разрядного калькулятора и пояснение в возрастных группах).</p>
     </div>
     <div class="foot"><a href="#menu">← Главное меню</a></div>
@@ -129,7 +129,7 @@ code{background:#000;border:1px solid var(--line);border-radius:.3rem;padding:0 
   var MODULES = [
     { id: 'age-groups', key: 'ageGroups', title: 'Возрастные группы',     path: 'modules/age-groups/index.html' },
     { id: 'ranks',      key: 'ranks',     title: 'Разрядный калькулятор', path: 'modules/ranks/index.html' },
-    { id: 'allround', key: 'allround', title: 'Многоборье из протоколов', path: 'modules/allround/index.html' }
+    { id: 'allround', key: 'allround', title: 'Протоколы: очки и графики', path: 'modules/allround/index.html' }
   ];
   var SETTINGS_KEY = 'skto-tools.shell.settings.v1';
   var RELOADED_KEY = 'skto-tools.shell.reloaded';       // sessionStorage: защита от повторных перезагрузок

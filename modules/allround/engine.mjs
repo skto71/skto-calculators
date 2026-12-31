@@ -1,3 +1,4 @@
+import {readLapStage,readLapRow} from './lap-data.mjs';
 export const clean=s=>String(s??'').normalize('NFC').replace(/[\u00a0\u202f]/g,' ').replace(/\s+/g,' ').trim();
 const fold=s=>clean(s).toLowerCase().replace(/ё/g,'е');
 export function group(s){s=clean(s);if(/(?:^|\s)до\s*9(?:\s*лет)?$/i.test(s))return 'до 9';let m=s.match(/(\d{1,2})\s*[-–—]\s*(\d{1,2})/);if(m)return +m[1]+'–'+ +m[2]+(/прост(?:ые|ых)\s*(?:коньки)?/i.test(s)?' · простые коньки':'');if(/детск/i.test(s))return '9–11';if(/младш/i.test(s))return '12–13';if(/средн/i.test(s))return '14–15';if(/старш/i.test(s))return '16–17';if(/юниор/i.test(s))return '18–19';if(/20\s*(?:\+|и старше)/.test(s))return '20+';return s}
@@ -415,8 +416,9 @@ export function parseExchange(payload,source='СКТО'){
    stageIds.add(st.id);
    let d=stageDistance(st.distance);
    if(st.kind==='module'&&!d.startsWith('module-')||st.kind==='mass'&&d!=='mass'||st.kind==='individual'&&(d==='mass'||d.startsWith('module-')))throw Error('Тип этапа не соответствует дистанции');
-   let dest={...ctx,day:st.day,distance:d,start:clean(st.start??''),exchangeID:st.id,use:!st.phase||st.phase==='final',rows:[]};
-   for(let r of st.rows){let row=readRowCommon(r),time=readExchangeTime(r.time??'',r.status??'');if(!row.bib)throw Error('Нет стартового номера строки встроенных данных');dest.rows.push({...row,time})}
+   let lapStage=readLapStage(st,payload,d);
+   let dest={...ctx,day:st.day,distance:d,start:clean(st.start??''),exchangeID:st.id,use:!st.phase||st.phase==='final',lapStage,rows:[]};
+   for(let r of st.rows){let row=readRowCommon(r),time=readExchangeTime(r.time??'',r.status??'');if(!row.bib)throw Error('Нет стартового номера строки встроенных данных');let ms=timeMs(time),lap=readLapRow(r,lapStage,ms!=null?Math.floor(ms/10):null,time);dest.rows.push({...row,time,lap})}
    let k=stageKey(dest);if(names.has(k))throw Error('Несколько этапов имеют одинаковое обозначение: требуется номер отдельного старта');names.add(k);stages.push(dest);
  }
  if(stages.length){let enriched=enrichSummary(stages,summaries);return {stages,unread:0,embedded:true,summarySkipped:summaries.length,enriched,ignored,training:!!payload.training}}
